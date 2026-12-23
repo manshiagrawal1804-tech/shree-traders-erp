@@ -64,6 +64,7 @@ export async function createProduct(
             type: InventoryTransactionType.OPENING,
             quantityIn: input.openingStock,
             quantityOut: 0,
+            runningBalance: input.openingStock,
             user: new Types.ObjectId(userId),
           },
         ],
@@ -80,6 +81,7 @@ export async function createProduct(
     if (isDuplicateKeyError(error)) {
       throw new ApiError(409, "A product with this SKU already exists");
     }
+
     throw error;
   } finally {
     await session.endSession();
@@ -93,6 +95,7 @@ export async function listProducts(query: ProductListQuery) {
 
   if (search) {
     const searchRegex = new RegExp(escapeRegex(search), "i");
+
     filter.$or = [
       { name: searchRegex },
       { sku: searchRegex },
@@ -107,6 +110,7 @@ export async function listProducts(query: ProductListQuery) {
       .skip(skip)
       .limit(limit)
       .lean(),
+
     Product.countDocuments(filter),
   ]);
 
@@ -192,7 +196,6 @@ export async function deleteProduct(id: string): Promise<void> {
         );
       }
 
-      // Remove the opening entry only when no sales history exists.
       await InventoryTransaction.deleteMany(
         {
           product: product._id,
@@ -201,7 +204,10 @@ export async function deleteProduct(id: string): Promise<void> {
         { session },
       );
 
-      await Product.deleteOne({ _id: product._id }, { session });
+      await Product.deleteOne(
+        { _id: product._id },
+        { session },
+      );
     });
   } finally {
     await session.endSession();

@@ -196,16 +196,8 @@ export async function createSalesOrder(
         throw new ApiError(404, "Customer not found");
       }
 
-      const sourceItems = await buildItemsFromProducts(
-        input.items,
-        session,
-      );
-
-      const totals = calculateOrderItems(
-        sourceItems,
-        customer.state,
-      );
-
+      const sourceItems = await buildItemsFromProducts(input.items, session);
+      const totals = calculateOrderItems(sourceItems, customer.state);
       const orderNumber = await generateOrderNumber(session);
 
       const orders = await SalesOrder.create(
@@ -273,10 +265,7 @@ export async function updateDraftSalesOrder(
       let sourceItems: OrderLineItem[];
 
       if (input.items) {
-        sourceItems = await buildItemsFromProducts(
-          input.items,
-          session,
-        );
+        sourceItems = await buildItemsFromProducts(input.items, session);
       } else {
         sourceItems = order.items.map((item) => ({
           product: item.product,
@@ -295,10 +284,7 @@ export async function updateDraftSalesOrder(
         }));
       }
 
-      const totals = calculateOrderItems(
-        sourceItems,
-        customerState,
-      );
+      const totals = calculateOrderItems(sourceItems, customerState);
 
       order.set({
         customer: customerId,
@@ -321,9 +307,7 @@ export async function updateDraftSalesOrder(
   }
 }
 
-export async function listSalesOrders(
-  query: SalesOrderListQuery,
-) {
+export async function listSalesOrders(query: SalesOrderListQuery) {
   const { page, limit, search, status, customerId } = query;
 
   const filter: Record<string, unknown> = {};
@@ -430,6 +414,7 @@ export async function confirmSalesOrder(
             type: InventoryTransactionType.SALE,
             quantityIn: 0,
             quantityOut: item.quantity,
+            runningBalance: updatedProduct.currentStock,
             referenceOrderNumber: order.orderNumber,
             user: new Types.ObjectId(userId),
             occurredAt: new Date(),
@@ -516,6 +501,7 @@ export async function cancelSalesOrder(
               type: InventoryTransactionType.REVERSAL,
               quantityIn: item.quantity,
               quantityOut: 0,
+              runningBalance: updatedProduct.currentStock,
               referenceOrderNumber: order.orderNumber,
               user: new Types.ObjectId(userId),
               occurredAt: new Date(),

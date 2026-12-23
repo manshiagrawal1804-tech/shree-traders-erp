@@ -1,6 +1,12 @@
+
 import type { Types } from "mongoose";
 import type { GstRate, IndianState } from "../constants/gst.js";
-import type { InventoryTransactionType, OrderStatus, ProductUnit, UserRole } from "./enums.js";
+import type {
+  InventoryTransactionType,
+  OrderStatus,
+  ProductUnit,
+  UserRole,
+} from "./enums.js";
 
 export interface IUser {
   name: string;
@@ -65,6 +71,7 @@ export interface IInventoryTransaction {
   type: InventoryTransactionType;
   quantityIn: number;
   quantityOut: number;
+  runningBalance: number;
   referenceOrderNumber?: string;
   user: Types.ObjectId;
   occurredAt: Date;

@@ -1,6 +1,7 @@
 
 import { config as loadEnv } from "dotenv";
 import { z } from "zod";
+import mongoose from "mongoose";
 import { connectDatabase, disconnectDatabase } from "../config/db.js";
 import { Customer } from "../models/customer.model.js";
 import { Product } from "../models/product.model.js";
@@ -217,6 +218,8 @@ async function seedCustomers(): Promise<void> {
       await Customer.create(customer);
     }
   }
+
+  console.log("Customers seeded");
 }
 
 async function seedProducts(): Promise<void> {
@@ -232,26 +235,86 @@ async function seedProducts(): Promise<void> {
       });
     }
   }
+
+  console.log("Products seeded");
 }
 
 async function seedOpeningStockLedger(adminId: string): Promise<void> {
-  const allProducts = await Product.find();
+  const session = await mongoose.startSession();
 
-  for (const product of allProducts) {
-    const existingEntry = await InventoryTransaction.exists({
-      product: product._id,
-      type: InventoryTransactionType.OPENING,
+  try {
+    await session.withTransaction(async () => {
+      const allProducts = await Product.find().session(session);
+
+      for (const product of allProducts) {
+        let openingEntry = await InventoryTransaction.findOne({
+          product: product._id,
+          type: InventoryTransactionType.OPENING,
+        }).session(session);
+
+        if (!openingEntry) {
+          const entries = await InventoryTransaction.create(
+            [
+              {
+                product: product._id,
+                type: InventoryTransactionType.OPENING,
+                quantityIn: product.openingStock,
+                quantityOut: 0,
+                runningBalance: product.openingStock,
+                user: adminId,
+              },
+            ],
+            { session },
+          );
+
+          openingEntry = entries[0]!;
+        } else {
+          openingEntry.quantityIn = product.openingStock;
+          openingEntry.quantityOut = 0;
+          openingEntry.runningBalance = product.openingStock;
+
+          await openingEntry.save({ session });
+        }
+
+        const transactions = await InventoryTransaction.find({
+          product: product._id,
+        })
+          .sort({
+            occurredAt: 1,
+            createdAt: 1,
+            _id: 1,
+          })
+          .session(session);
+
+        let runningBalance = 0;
+
+        for (const transaction of transactions) {
+          runningBalance +=
+            transaction.quantityIn - transaction.quantityOut;
+
+          if (runningBalance < 0) {
+            throw new Error(
+              `Negative inventory balance found for product ${product.sku}`,
+            );
+          }
+
+          transaction.runningBalance = runningBalance;
+          await transaction.save({ session });
+        }
+
+        if (Math.abs(runningBalance - product.currentStock) > 0.000001) {
+          throw new Error(
+            `Stock mismatch for ${product.sku}: ` +
+              `Product stock = ${product.currentStock}, ` +
+              `Ledger balance = ${runningBalance}`,
+          );
+        }
+      }
     });
 
-    if (!existingEntry) {
-      await InventoryTransaction.create({
-        product: product._id,
-        type: InventoryTransactionType.OPENING,
-        quantityIn: product.openingStock,
-        quantityOut: 0,
-        user: adminId,
-      });
-    }
+    console.log("Opening stock ledger and running balances updated");
+  } finally {
+    await session.endSession();
   }
 }
 
