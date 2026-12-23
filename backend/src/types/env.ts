@@ -1,4 +1,3 @@
-
 export interface AppEnv {
   NODE_ENV: "development" | "test" | "production";
   PORT: number;
@@ -10,6 +9,6 @@ export interface AppEnv {
   SELLER_NAME: string;
   SELLER_ADDRESS: string;
   SELLER_GSTIN: string;
-  SELLER_PHONE?: string;
-  SELLER_EMAIL?: string;
+  SELLER_PHONE?: string | undefined;
+  SELLER_EMAIL?: string | undefined;
 }
