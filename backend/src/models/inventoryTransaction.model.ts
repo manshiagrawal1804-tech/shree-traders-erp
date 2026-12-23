@@ -19,7 +19,11 @@ inventoryTransactionSchema.pre("validate", function () {
   if (this.quantityIn > 0 && this.quantityOut > 0) {
     this.invalidate("quantityIn", "A stock movement cannot have both quantity in and quantity out");
   }
-  if (this.quantityIn === 0 && this.quantityOut === 0) {
+  if (
+    this.quantityIn === 0 &&
+    this.quantityOut === 0 &&
+    this.type !== InventoryTransactionType.OPENING
+  ) {
     this.invalidate("quantityIn", "Quantity in or quantity out is required");
   }
 

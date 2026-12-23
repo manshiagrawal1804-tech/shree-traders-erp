@@ -31,9 +31,8 @@ userSchema.pre("save", async function () {
 
 userSchema.set("toJSON", {
   transform(_doc, ret) {
-    const clone = { ...ret };
-    delete clone.password;
-    return clone;
+    const { password: _password, ...safeUser } = ret;
+    return safeUser;
   },
 });
 

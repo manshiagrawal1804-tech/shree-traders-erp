@@ -1,12 +1,18 @@
+
 import { config as loadEnv } from "dotenv";
 import { z } from "zod";
 import { connectDatabase, disconnectDatabase } from "../config/db.js";
 import { Customer } from "../models/customer.model.js";
 import { Product } from "../models/product.model.js";
 import { User } from "../models/user.model.js";
+import { InventoryTransaction } from "../models/inventoryTransaction.model.js";
 import type { IndianState } from "../constants/gst.js";
-import { ProductUnit, UserRole } from "../types/enums.js";
 import type { GstRate } from "../constants/gst.js";
+import {
+  InventoryTransactionType,
+  ProductUnit,
+  UserRole,
+} from "../types/enums.js";
 
 loadEnv();
 
@@ -76,52 +82,224 @@ const products: Array<{
   openingStock: number;
   reorderLevel: number;
 }> = [
-  { sku: "RICE-25", name: "Basmati Rice 25kg", unit: ProductUnit.KG, sellingPrice: 2200, gstRate: 5, openingStock: 80, reorderLevel: 20 },
-  { sku: "WHEAT-50", name: "Wheat Flour 50kg", unit: ProductUnit.KG, sellingPrice: 1800, gstRate: 5, openingStock: 40, reorderLevel: 15 },
-  { sku: "SUGAR-1", name: "Sugar 1kg", unit: ProductUnit.KG, sellingPrice: 45, gstRate: 5, openingStock: 200, reorderLevel: 50 },
-  { sku: "OIL-15", name: "Refined Oil 15L", unit: ProductUnit.BOX, sellingPrice: 1650, gstRate: 5, openingStock: 30, reorderLevel: 10 },
-  { sku: "SOAP-BOX", name: "Bath Soap Box", unit: ProductUnit.BOX, sellingPrice: 240, gstRate: 18, openingStock: 12, reorderLevel: 20 },
-  { sku: "TEA-500", name: "Tea Dust 500g", unit: ProductUnit.PCS, sellingPrice: 180, gstRate: 5, openingStock: 100, reorderLevel: 25 },
-  { sku: "SALT-1", name: "Iodised Salt 1kg", unit: ProductUnit.PCS, sellingPrice: 22, gstRate: 0, openingStock: 300, reorderLevel: 40 },
-  { sku: "DETERGENT", name: "Detergent 1kg", unit: ProductUnit.PCS, sellingPrice: 95, gstRate: 18, openingStock: 60, reorderLevel: 15 },
-  { sku: "BISCUIT", name: "Biscuit Carton", unit: ProductUnit.BOX, sellingPrice: 480, gstRate: 12, openingStock: 25, reorderLevel: 8 },
-  { sku: "GHEE-1", name: "Ghee 1L", unit: ProductUnit.PCS, sellingPrice: 620, gstRate: 12, openingStock: 18, reorderLevel: 6 },
+  {
+    sku: "RICE-25",
+    name: "Basmati Rice 25kg",
+    unit: ProductUnit.KG,
+    sellingPrice: 2200,
+    gstRate: 5,
+    openingStock: 80,
+    reorderLevel: 20,
+  },
+  {
+    sku: "WHEAT-50",
+    name: "Wheat Flour 50kg",
+    unit: ProductUnit.KG,
+    sellingPrice: 1800,
+    gstRate: 5,
+    openingStock: 40,
+    reorderLevel: 15,
+  },
+  {
+    sku: "SUGAR-1",
+    name: "Sugar 1kg",
+    unit: ProductUnit.KG,
+    sellingPrice: 45,
+    gstRate: 5,
+    openingStock: 200,
+    reorderLevel: 50,
+  },
+  {
+    sku: "OIL-15",
+    name: "Refined Oil 15L",
+    unit: ProductUnit.BOX,
+    sellingPrice: 1650,
+    gstRate: 5,
+    openingStock: 30,
+    reorderLevel: 10,
+  },
+  {
+    sku: "SOAP-BOX",
+    name: "Bath Soap Box",
+    unit: ProductUnit.BOX,
+    sellingPrice: 240,
+    gstRate: 18,
+    openingStock: 12,
+    reorderLevel: 20,
+  },
+  {
+    sku: "TEA-500",
+    name: "Tea Dust 500g",
+    unit: ProductUnit.PCS,
+    sellingPrice: 180,
+    gstRate: 5,
+    openingStock: 100,
+    reorderLevel: 25,
+  },
+  {
+    sku: "SALT-1",
+    name: "Iodised Salt 1kg",
+    unit: ProductUnit.PCS,
+    sellingPrice: 22,
+    gstRate: 0,
+    openingStock: 300,
+    reorderLevel: 40,
+  },
+  {
+    sku: "DETERGENT",
+    name: "Detergent 1kg",
+    unit: ProductUnit.PCS,
+    sellingPrice: 95,
+    gstRate: 18,
+    openingStock: 60,
+    reorderLevel: 15,
+  },
+  {
+    sku: "BISCUIT",
+    name: "Biscuit Carton",
+    unit: ProductUnit.BOX,
+    sellingPrice: 480,
+    gstRate: 12,
+    openingStock: 25,
+    reorderLevel: 8,
+  },
+  {
+    sku: "GHEE-1",
+    name: "Ghee 1L",
+    unit: ProductUnit.PCS,
+    sellingPrice: 620,
+    gstRate: 12,
+    openingStock: 18,
+    reorderLevel: 6,
+  },
 ];
 
-async function upsertUser(name: string, email: string, password: string, role: UserRole): Promise<void> {
-  await User.deleteOne({ email: email.toLowerCase() });
-  await User.create({ name, email, password, role });
+async function upsertUser(
+  name: string,
+  email: string,
+  password: string,
+  role: UserRole,
+): Promise<void> {
+  const normalizedEmail = email.toLowerCase();
+
+  const existingUser = await User.findOne({
+    email: normalizedEmail,
+  });
+
+  if (existingUser) {
+    if (existingUser.role !== role) {
+      throw new Error(
+        `Existing user ${normalizedEmail} has an unexpected role`,
+      );
+    }
+
+    console.log(`User already exists: ${normalizedEmail}`);
+    return;
+  }
+
+  await User.create({
+    name,
+    email: normalizedEmail,
+    password,
+    role,
+  });
+
+  console.log(`User created: ${normalizedEmail}`);
+}
+
+async function seedCustomers(): Promise<void> {
+  for (const customer of customers) {
+    const existingCustomer = await Customer.findOne({
+      email: customer.email,
+    });
+
+    if (!existingCustomer) {
+      await Customer.create(customer);
+    }
+  }
+}
+
+async function seedProducts(): Promise<void> {
+  for (const product of products) {
+    const existingProduct = await Product.findOne({
+      sku: product.sku,
+    });
+
+    if (!existingProduct) {
+      await Product.create({
+        ...product,
+        currentStock: product.openingStock,
+      });
+    }
+  }
+}
+
+async function seedOpeningStockLedger(adminId: string): Promise<void> {
+  const allProducts = await Product.find();
+
+  for (const product of allProducts) {
+    const existingEntry = await InventoryTransaction.exists({
+      product: product._id,
+      type: InventoryTransactionType.OPENING,
+    });
+
+    if (!existingEntry) {
+      await InventoryTransaction.create({
+        product: product._id,
+        type: InventoryTransactionType.OPENING,
+        quantityIn: product.openingStock,
+        quantityOut: 0,
+        user: adminId,
+      });
+    }
+  }
 }
 
 export async function seedDatabase(): Promise<void> {
   const parsed = seedEnvSchema.safeParse(process.env);
+
   if (!parsed.success) {
-    throw new Error("Seed credentials are missing. Set SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD, SEED_SALES_EMAIL and SEED_SALES_PASSWORD.");
+    throw new Error(
+      "Seed credentials are missing. Set SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD, SEED_SALES_EMAIL and SEED_SALES_PASSWORD.",
+    );
   }
 
   const seedEnv = parsed.data;
-  await upsertUser("Admin", seedEnv.SEED_ADMIN_EMAIL, seedEnv.SEED_ADMIN_PASSWORD, UserRole.ADMIN);
-  await upsertUser("Sales User", seedEnv.SEED_SALES_EMAIL, seedEnv.SEED_SALES_PASSWORD, UserRole.SALES);
 
-  if ((await Customer.countDocuments()) === 0) {
-    await Customer.insertMany(customers);
+  await upsertUser(
+    "Admin",
+    seedEnv.SEED_ADMIN_EMAIL,
+    seedEnv.SEED_ADMIN_PASSWORD,
+    UserRole.ADMIN,
+  );
+
+  await upsertUser(
+    "Sales User",
+    seedEnv.SEED_SALES_EMAIL,
+    seedEnv.SEED_SALES_PASSWORD,
+    UserRole.SALES,
+  );
+
+  const admin = await User.findOne({
+    email: seedEnv.SEED_ADMIN_EMAIL.toLowerCase(),
+  });
+
+  if (!admin) {
+    throw new Error("Admin user not found after seeding");
   }
 
-  if ((await Product.countDocuments()) === 0) {
-    await Product.insertMany(
-      products.map((product) => ({
-        ...product,
-        currentStock: product.openingStock,
-      })),
-    );
-  }
+  await seedCustomers();
+  await seedProducts();
+  await seedOpeningStockLedger(admin.id);
 
   console.log("Seed complete");
   console.log(`Admin: ${seedEnv.SEED_ADMIN_EMAIL}`);
   console.log(`Sales: ${seedEnv.SEED_SALES_EMAIL}`);
 }
 
-const isDirectRun = process.argv[1]?.replaceAll("\\", "/").endsWith("src/scripts/seed.ts");
+const isDirectRun = process.argv[1]
+  ?.replaceAll("\\", "/")
+  .endsWith("src/scripts/seed.ts");
 
 if (isDirectRun) {
   try {

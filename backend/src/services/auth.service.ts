@@ -14,7 +14,7 @@ export interface LoginResult {
 
 function signToken(user: AuthenticatedUser): string {
   const options: SignOptions = {
-    expiresIn: env.JWT_EXPIRES_IN as SignOptions["expiresIn"],
+    expiresIn: env.JWT_EXPIRES_IN as NonNullable<SignOptions["expiresIn"]>,
     subject: user.id,
   };
 
