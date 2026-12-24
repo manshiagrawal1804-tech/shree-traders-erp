@@ -4,6 +4,7 @@ import { env } from "./config/env.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { notFoundHandler } from "./middleware/notFound.js";
 import { apiRouter } from "./routes/index.js";
+import type {} from "./types/express.js";
 
 export function createApp(): express.Express {
   const app = express();
